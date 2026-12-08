@@ -38,7 +38,9 @@ module auroraMGT #(
     input               refClkIn,
     input               syncClkIn,
     input               userClkIn,
+    input               userClk2xIn,
     output              userClkOut,
+    output              userClk2xOut,
     output              syncClkOut,
     input               mmcmNotLockedIn,
     output              mmcmNotLockedOut,
@@ -99,7 +101,7 @@ localparam TX_PMA_RESET_INIT_STATE = 1'b0;
 localparam TX_PCS_RESET_INIT_STATE = 1'b0;
 // Clock
 wire mmcmNotLocked, cpllLock, mmcmClkInLock;
-wire txOutClkClrUnbuf, txOutClkUnbuf, userClkMMCM, syncClkMMCM;
+wire txOutClkClrUnbuf, txOutClkUnbuf, userClkMMCM, userClk2xMMCM, syncClkMMCM;
 wire refClk = refClkIn;
 wire initClk;
 // Controls
@@ -157,13 +159,16 @@ if (INTERNAL_MMCM == "true") begin
         .TX_CLK_CLR(txOutClkClrUnbuf),  // input
         .CLK_LOCKED(mmcmClkInLock),     // input
         .USER_CLK(userClkMMCM),         // output
+        .USER_CLK_2X(userClk2xMMCM),    // output
         .SYNC_CLK(syncClkMMCM),         // output
         .MMCM_NOT_LOCKED(mmcmNotLocked) // output
     );
     assign userClkOut = userClkMMCM;
+    assign userClk2xOut = userClk2xMMCM;
     assign syncClkOut = syncClkMMCM;
 end else if (INTERNAL_MMCM == "false") begin
     assign userClkOut = userClkIn;
+    assign userClk2xOut = userClk2xIn;
     assign syncClkOut = syncClkIn;
     assign mmcmNotLocked = mmcmNotLockedIn;
 end else begin
@@ -308,7 +313,7 @@ end
 `ifndef SIMULATE
 if (DEBUG == "true") begin
     ila_td400_s4096_cap ila_auroraMGT_inst (
-        .clk(syncClkOut),
+        .clk(userClk2xOut),
         .probe0({
             axiTXtdata32,
             axiTXtkeep32,
@@ -461,7 +466,7 @@ if (FPGA_FAMILY == "7series") begin
             .gt0_txmaincursor_in(7'b0),         // input  [6:0]
             .gt0_txprecursor_in(5'b0),          // input  [4:0]
             //--------------- Transmit Ports - TX Polarity Control Ports ---------------
-            .gt0_txpolarity_in(1'b0),           // input
+            .gt0_txpolarity_in(txPolarity),     // input
             .gt0_txinhibit_in(1'b0),            // input
             .gt0_txpmareset_in(txPMAreset),     // input
             .gt0_txpcsreset_in(txPCSreset),     // input
@@ -581,7 +586,7 @@ if (FPGA_FAMILY == "7series") begin
             .gt0_tx_buf_err_out(),             // output
             .gt0_txdiffctrl_in(4'b0),          // input   [3:0]
             // ---------- Transmit Ports - TX Polarity Control Ports -------------------
-            .gt0_txpolarity_in(1'b0),          // input
+            .gt0_txpolarity_in(txPolarity),    // input
             // ---------- Transmit Ports - Pattern Generator Ports ---------------------
             .gt0_txprbsforceerr_in(1'b0),      // input
             .gt0_txprbssel_in(3'b0),           // input   [2:0]
@@ -599,7 +604,7 @@ if (FPGA_FAMILY == "7series") begin
             .gt0_eyescandataerror_out(),       // output
             .gt0_eyescantrigger_in(1'b0),      // input
             .gt0_rxdfelpmreset_in(1'b0),       // input
-            .gt0_rxlpmen_in(1'b0),             // input
+            .gt0_rxlpmen_in(1'b1),             // input
             .gt0_rxcdrovrden_in(1'b0),         // input
             .gt0_rxmonitorout_out(),           // output  [6:0]
             .gt0_rxmonitorsel_in(2'b0),        // input   [1:0]
@@ -717,7 +722,7 @@ if (FPGA_FAMILY == "ultrascaleplus") begin
             //------------------- Receive Ports - RX Equalizer Ports -------------------
             .gt_rxcdrhold(1'b0),                // input  [0:0]
             .gt_rxdfelpmreset(1'b0),            // input  [0:0]
-            .gt_rxlpmen(1'b0),                  // input  [0:0]
+            .gt_rxlpmen(1'b1),                  // input  [0:0]
             .gt_rxpmareset(1'b0),               // input  [0:0]
             .gt_rxpcsreset(1'b0),               // input  [0:0]
             .gt_rxrate(3'b0),                   // input  [2:0]
@@ -733,7 +738,7 @@ if (FPGA_FAMILY == "ultrascaleplus") begin
             .gt_txdiffctrl(5'b11000),           // input  [4:0]
             .gt_txprecursor(5'b0),              // input  [4:0]
             //--------------- Transmit Ports - TX Polarity Control Ports ---------------
-            .gt_txpolarity(1'b0),               // input
+            .gt_txpolarity(txPolarity),         // input
             .gt_txinhibit(1'b0),                // input
             .gt_txpmareset(txPMAreset),         // input
             .gt_txpcsreset(txPCSreset),         // input
