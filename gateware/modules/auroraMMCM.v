@@ -144,6 +144,14 @@ end
 
 if (FPGA_FAMILY == "7series") begin
 
+    wire clk_i;
+
+    BUFG tx_clk_net_i
+    (
+        .I(TX_CLK),
+        .O(clk_i)
+    );
+
     MMCME2_ADV #(.BANDWIDTH            ("OPTIMIZED"),
                  .CLKOUT4_CASCADE      ("FALSE"),
                  .COMPENSATION         ("ZHOLD"),
@@ -186,7 +194,7 @@ if (FPGA_FAMILY == "7series") begin
             .CLKOUT6             (),
             // Input clock control
             .CLKFBIN             (clkfbout_i),
-            .CLKIN1              (TX_CLK),
+            .CLKIN1              (clk_i),
             .CLKIN2              (1'b0),
             // Tied to always select the primary input clock
             .CLKINSEL            (1'b1),
