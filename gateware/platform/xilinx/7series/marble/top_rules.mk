@@ -14,6 +14,7 @@ cell_comm_IP_CORES = \
 	axiStreamSubConvInDowncon \
 	axiStreamSubConvOutDowncon \
 	aurora64b66b \
+	aurora64b66b_fast \
 	aurora8b10b \
 	ila_td400_s4096_cap
 
