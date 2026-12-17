@@ -20,8 +20,10 @@ module auroraMGT #(
     parameter  MMCM_OUT1_DIVIDE     = 14,
     parameter  MMCM_OUT2_DIVIDE     = 20,
     parameter  MMCM_OUT3_DIVIDE     = 8,
+    parameter  WITH_GT_COMMON       = "false",
     parameter  FPGA_FAMILY          = "7series",
     parameter  DEBUG                = "false",
+    parameter  AURORA_LINK_SPEED    = "3.125",
     parameter  MGT_PROTOCOL         = "AURORA_64B66B",
     parameter  INTERNAL_MMCM        = "false",
     parameter  ALLOW_MMCM_RESET     = "false"
@@ -46,6 +48,15 @@ module auroraMGT #(
     output              mmcmNotLockedOut,
     output              txOutClk,
     output              txOutClkClr,
+
+    // Use these if WITH_GT_COMMON == false and AURORA_LINK_SPEED > 6.6
+    input               qpllrefclklost_in,
+    input               qpllclk_in,
+    input               qpllrefclk_in,
+    // Use these if WITH_GT_COMMON == true and AURORA_LINK_SPEED > 6.6
+    output              qpllrefclklost_out,
+    output              qpllclk_out,
+    output              qpllrefclk_out,
 
     /* MGT pins */
     output              tx_p,
@@ -85,6 +96,18 @@ endgenerate
 generate
     if(MGT_PROTOCOL != "AURORA_64B66B" && MGT_PROTOCOL != "AURORA_8B10B") begin
         MGT_PROTOCOL_unsupported_AURORA_8B10B_OR_64B66B_ALLOWED error();
+    end
+endgenerate
+
+generate
+    if (AURORA_LINK_SPEED != "3.125" && AURORA_LINK_SPEED != "8.000") begin
+        AURORA_LINK_SPEED_unsupported error();
+    end
+endgenerate
+
+generate
+    if(WITH_GT_COMMON != "true" && WITH_GT_COMMON != "false") begin
+        WITH_GT_COMMON_unsupported_TRUE_or_false_ALLOWED error();
     end
 endgenerate
 
@@ -387,99 +410,308 @@ if (FPGA_FAMILY == "7series") begin
         assign axiRXtready32 = 0;
 
         `ifndef SIMULATE
-        aurora64b66b aurora64b66bInst (
-            // TX AXI4-S Interface
-            .s_axi_tx_tdata(axiTXtdata),        // input  [0:63]
-            .s_axi_tx_tkeep(axiTXtkeep),        // input  [0:7]
-            .s_axi_tx_tlast(axiTXtlast),        // input
-            .s_axi_tx_tvalid(axiTXtvalid),      // input
-            .s_axi_tx_tready(axiTXtready),      // output
-            // RX AXI4-S Interface
-            .m_axi_rx_tdata(axiRXtdata),        // output [0:63]
-            .m_axi_rx_tkeep(axiRXtkeep),        // output [0:7]
-            .m_axi_rx_tlast(axiRXtlast),        // output
-            .m_axi_rx_tvalid(axiRXtvalid),      // output
-            // GTX Serial I/O
-            .rxp(rx_p),                         // input
-            .rxn(rx_n),                         // input
-            .txp(tx_p),                         // output
-            .txn(tx_n),                         // output
-            //GTX Reference Clock Interface
-            .refclk1_in(refClk),                // input
-            .hard_err(hardErr),                 // output
-            .soft_err(softErr),                 // output
-            // Status
-            .channel_up(channelUp),             // output
-            .lane_up(laneUp),                   // output
-            .crc_pass_fail_n(gtCrcPass),        // output
-            .crc_valid(gtCrcValid),             // output
-            // System Interface
-            .mmcm_not_locked(mmcmNotLocked),    // input
-            .user_clk(userClkOut),              // input
-            .sync_clk(syncClkOut),              // input
-            .reset_pb(reset),                   // input
-            .gt_rxcdrovrden_in(1'b0),           // input
-            .power_down(powerDown),             // input
-            .loopback(3'b0),                    // input [2:0]
-            .pma_init(gtReset),                 // input
-            .gt_pll_lock(gtPllLock),            // output
-            .drp_clk_in(initClk),               // input
-            // GT quad assignment
-            .gt_qpllclk_quad1_in(1'b0),         // input
-            .gt_qpllrefclk_quad1_in(1'b0),      // input
-            // GT DRP Ports
-            .drpaddr_in(9'b0),                  // input  [8:0]
-            .drpdi_in(16'b0),                   // input  [15:0]
-            .drpen_in(1'b0),                    // input
-            .drpwe_in(1'b0),                    // input
-            .drpdo_out(),                       // output [15:0]
-            .drprdy_out(),                      // output
-            .init_clk(initClk),                 // input
-            .link_reset_out(),                  // output
-            .gt_rxusrclk_out(),                 // output
-            //------------------------ RX Margin Analysis Ports ------------------------
-            .gt0_eyescandataerror_out(),        // output
-            .gt0_eyescanreset_in(1'b0),         // input
-            .gt0_eyescantrigger_in(1'b0),       // input
-            //------------------- Receive Ports - RX Equalizer Ports -------------------
-            .gt0_rxcdrhold_in(1'b0),            // input
-            .gt0_rxlpmhfovrden_in(1'b0),        // input
-            .gt0_rxdfeagchold_in(1'b0),         // input
-            .gt0_rxdfeagcovrden_in(1'b0),       // input
-            .gt0_rxdfelfhold_in(1'b0),          // input
-            .gt0_rxdfelpmreset_in(1'b0),        // input
-            .gt0_rxlpmlfklovrden_in(1'b0),      // input
-            .gt0_rxmonitorout_out(),            // output [6:0]
-            .gt0_rxmonitorsel_in(2'b0),         // input  [1:0]
-            .gt0_rxlpmen_in(1'b1),              // input
-            .gt0_rxpmareset_in(1'b0),           // input
-            .gt0_rxpcsreset_in(1'b0),           // input
-            .gt0_rxbufreset_in(1'b0),           // input
-            .gt0_rxprbssel_in(3'b0),            // input  [2:0]
-            .gt0_rxprbserr_out(),               // output
-            .gt0_rxprbscntreset_in(1'b0),       // input
-            .gt0_rxresetdone_out(rxResetDone),  // output
-            .gt0_rxbufstatus_out(rxBufStatus),  // output [2:0]
-            //---------------------- TX Configurable Driver Ports ----------------------
-            .gt0_txpostcursor_in(5'b0),         // input  [4:0]
-            .gt0_txdiffctrl_in(4'b1000),        // input  [3:0]
-            .gt0_txmaincursor_in(7'b0),         // input  [6:0]
-            .gt0_txprecursor_in(5'b0),          // input  [4:0]
-            //--------------- Transmit Ports - TX Polarity Control Ports ---------------
-            .gt0_txpolarity_in(txPolarity),     // input
-            .gt0_txinhibit_in(1'b0),            // input
-            .gt0_txpmareset_in(txPMAreset),     // input
-            .gt0_txpcsreset_in(txPCSreset),     // input
-            .gt0_txprbssel_in(3'b0),            // input  [2:0]
-            .gt0_txprbsforceerr_in(1'b0),       // input
-            .gt0_txbufstatus_out(txBufStatus),  // output [1:0]
-            .gt0_txresetdone_out(txResetDone),  // output
-            .gt0_dmonitorout_out(),             // output [7:0]
-            .gt0_cplllock_out(cpllLock),        // output
-            .gt_qplllock(),                     // output
-            .sys_reset_out(),                   // output
-            .tx_out_clk(txOutClkUnbuf)          // output
-        );
+        if (AURORA_LINK_SPEED == "3.125") begin
+            aurora64b66b aurora64b66bInst (
+                // TX AXI4-S Interface
+                .s_axi_tx_tdata(axiTXtdata),        // input  [0:63]
+                .s_axi_tx_tkeep(axiTXtkeep),        // input  [0:7]
+                .s_axi_tx_tlast(axiTXtlast),        // input
+                .s_axi_tx_tvalid(axiTXtvalid),      // input
+                .s_axi_tx_tready(axiTXtready),      // output
+                // RX AXI4-S Interface
+                .m_axi_rx_tdata(axiRXtdata),        // output [0:63]
+                .m_axi_rx_tkeep(axiRXtkeep),        // output [0:7]
+                .m_axi_rx_tlast(axiRXtlast),        // output
+                .m_axi_rx_tvalid(axiRXtvalid),      // output
+                // GTX Serial I/O
+                .rxp(rx_p),                         // input
+                .rxn(rx_n),                         // input
+                .txp(tx_p),                         // output
+                .txn(tx_n),                         // output
+                //GTX Reference Clock Interface
+                .refclk1_in(refClk),                // input
+                .hard_err(hardErr),                 // output
+                .soft_err(softErr),                 // output
+                // Status
+                .channel_up(channelUp),             // output
+                .lane_up(laneUp),                   // output
+                .crc_pass_fail_n(gtCrcPass),        // output
+                .crc_valid(gtCrcValid),             // output
+                // System Interface
+                .mmcm_not_locked(mmcmNotLocked),    // input
+                .user_clk(userClkOut),              // input
+                .sync_clk(syncClkOut),              // input
+                .reset_pb(reset),                   // input
+                .gt_rxcdrovrden_in(1'b0),           // input
+                .power_down(powerDown),             // input
+                .loopback(3'b0),                    // input [2:0]
+                .pma_init(gtReset),                 // input
+                .gt_pll_lock(gtPllLock),            // output
+                .drp_clk_in(initClk),               // input
+                // GT quad assignment
+                .gt_qpllclk_quad1_in(1'b0),         // input
+                .gt_qpllrefclk_quad1_in(1'b0),      // input
+                // GT DRP Ports
+                .drpaddr_in(9'b0),                  // input  [8:0]
+                .drpdi_in(16'b0),                   // input  [15:0]
+                .drpen_in(1'b0),                    // input
+                .drpwe_in(1'b0),                    // input
+                .drpdo_out(),                       // output [15:0]
+                .drprdy_out(),                      // output
+                .init_clk(initClk),                 // input
+                .link_reset_out(),                  // output
+                .gt_rxusrclk_out(),                 // output
+                //------------------------ RX Margin Analysis Ports ------------------------
+                .gt0_eyescandataerror_out(),        // output
+                .gt0_eyescanreset_in(1'b0),         // input
+                .gt0_eyescantrigger_in(1'b0),       // input
+                //------------------- Receive Ports - RX Equalizer Ports -------------------
+                .gt0_rxcdrhold_in(1'b0),            // input
+                .gt0_rxlpmhfovrden_in(1'b0),        // input
+                .gt0_rxdfeagchold_in(1'b0),         // input
+                .gt0_rxdfeagcovrden_in(1'b0),       // input
+                .gt0_rxdfelfhold_in(1'b0),          // input
+                .gt0_rxdfelpmreset_in(1'b0),        // input
+                .gt0_rxlpmlfklovrden_in(1'b0),      // input
+                .gt0_rxmonitorout_out(),            // output [6:0]
+                .gt0_rxmonitorsel_in(2'b0),         // input  [1:0]
+                .gt0_rxlpmen_in(1'b1),              // input
+                .gt0_rxpmareset_in(1'b0),           // input
+                .gt0_rxpcsreset_in(1'b0),           // input
+                .gt0_rxbufreset_in(1'b0),           // input
+                .gt0_rxprbssel_in(3'b0),            // input  [2:0]
+                .gt0_rxprbserr_out(),               // output
+                .gt0_rxprbscntreset_in(1'b0),       // input
+                .gt0_rxresetdone_out(rxResetDone),  // output
+                .gt0_rxbufstatus_out(rxBufStatus),  // output [2:0]
+                //---------------------- TX Configurable Driver Ports ----------------------
+                .gt0_txpostcursor_in(5'b0),         // input  [4:0]
+                .gt0_txdiffctrl_in(4'b1000),        // input  [3:0]
+                .gt0_txmaincursor_in(7'b0),         // input  [6:0]
+                .gt0_txprecursor_in(5'b0),          // input  [4:0]
+                //--------------- Transmit Ports - TX Polarity Control Ports ---------------
+                .gt0_txpolarity_in(txPolarity),     // input
+                .gt0_txinhibit_in(1'b0),            // input
+                .gt0_txpmareset_in(txPMAreset),     // input
+                .gt0_txpcsreset_in(txPCSreset),     // input
+                .gt0_txprbssel_in(3'b0),            // input  [2:0]
+                .gt0_txprbsforceerr_in(1'b0),       // input
+                .gt0_txbufstatus_out(txBufStatus),  // output [1:0]
+                .gt0_txresetdone_out(txResetDone),  // output
+                .gt0_dmonitorout_out(),             // output [7:0]
+                .gt0_cplllock_out(cpllLock),        // output
+                .gt_qplllock(),                     // output
+                .sys_reset_out(),                   // output
+                .tx_out_clk(txOutClkUnbuf)          // output
+            );
+        end
+
+        if (AURORA_LINK_SPEED == "8.000") begin
+
+            wire gt_to_common_qpllreset;
+            wire gt_qpllrefclklost;
+            wire gt_qpllclk_quad1;
+            wire gt_qpllrefclk_quad1;
+
+            if (WITH_GT_COMMON == "true") begin
+                localparam WRAPPER_SIM_GTRESET_SPEEDUP ="false";
+
+                wire        tied_to_ground_i = 1'b0;
+                wire [63:0] tied_to_ground_vec_i = 64'h0000000000000000;
+                wire        tied_to_vcc_i = 1'b1;
+
+                wire GT0_GTREFCLK0_COMMON_IN = refClkIn;
+                wire GT0_QPLLLOCKDETCLK_IN = initClk;
+                wire GT0_QPLLRESET_IN = gt_to_common_qpllreset;
+                wire GT0_QPLLLOCK_OUT;
+                wire GT0_QPLLREFCLKLOST_OUT;
+
+                assign gt_qpllrefclklost = GT0_QPLLREFCLKLOST_OUT;
+
+                GTXE2_COMMON #
+                (
+                    // Simulation attributes
+                    .SIM_RESET_SPEEDUP                      (WRAPPER_SIM_GTRESET_SPEEDUP),
+                    .SIM_QPLLREFCLK_SEL                     (3'b001),
+                    .SIM_VERSION                            ("4.0"),
+
+
+                    //----------------COMMON BLOCK---------------
+                    .BIAS_CFG                               (64'h0000040000001000),
+                    .COMMON_CFG                             (32'h00000000),
+                    .QPLL_CFG                               (27'h06801C1),
+                    .QPLL_CLKOUT_CFG                        (4'b0000),
+                    .QPLL_COARSE_FREQ_OVRD                  (6'b010000),
+                    .QPLL_COARSE_FREQ_OVRD_EN               (1'b0),
+                    .QPLL_CP                                (10'b0000011111),
+                    .QPLL_CP_MONITOR_EN                     (1'b0),
+                    .QPLL_DMONITOR_SEL                      (1'b0),
+                    .QPLL_FBDIV                             (10'b0011100000),
+                    .QPLL_FBDIV_MONITOR_EN                  (1'b0),
+                    .QPLL_FBDIV_RATIO                       (1'b1),
+                    .QPLL_INIT_CFG                          (24'h000006),
+                    .QPLL_LOCK_CFG                          (16'h21E8),
+                    .QPLL_LPF                               (4'b1111),
+                    .QPLL_REFCLK_DIV                        (1)
+
+                    )
+                gtxe2_common_i
+                (
+                    //--------- Common Block  - Dynamic Reconfiguration Port (DRP) -----------
+                    .DRPADDR                                    (tied_to_ground_vec_i[7:0]),
+                    .DRPCLK                                     (tied_to_ground_i),
+                    .DRPDI                                      (tied_to_ground_vec_i[15:0]),
+                    .DRPDO                                      (),
+                    .DRPEN                                      (tied_to_ground_i),
+                    .DRPRDY                                     (),
+                    .DRPWE                                      (tied_to_ground_i),
+                    //-------------------- Common Block  - Ref Clock Ports ---------------------
+                    .GTGREFCLK                                  (tied_to_ground_i),
+                    .GTNORTHREFCLK0                             (tied_to_ground_i),
+                    .GTNORTHREFCLK1                             (tied_to_ground_i),
+                    .GTREFCLK0                                  (GT0_GTREFCLK0_COMMON_IN),
+                    .GTREFCLK1                                  (tied_to_ground_i),
+                    .GTSOUTHREFCLK0                             (tied_to_ground_i),
+                    .GTSOUTHREFCLK1                             (tied_to_ground_i),
+                    //----------------------- Common Block - QPLL Ports ------------------------
+                    .QPLLFBCLKLOST                              (),
+                    .QPLLLOCK                                   (GT0_QPLLLOCK_OUT),
+                    .QPLLLOCKDETCLK                             (GT0_QPLLLOCKDETCLK_IN),
+                    .QPLLLOCKEN                                 (tied_to_vcc_i),
+                    .QPLLOUTCLK                                 (gt_qpllclk_quad1),
+                    .QPLLOUTREFCLK                              (gt_qpllrefclk_quad1),
+                    .QPLLOUTRESET                               (tied_to_ground_i),
+                    .QPLLPD                                     (tied_to_ground_i),
+                    .QPLLREFCLKLOST                             (GT0_QPLLREFCLKLOST_OUT),
+                    .QPLLREFCLKSEL                              (3'b001),
+                    .QPLLRESET                                  (GT0_QPLLRESET_IN),
+                    .QPLLRSVD1                                  (16'b0000000000000000),
+                    .QPLLRSVD2                                  (5'b11111),
+                    .RCALENB                                    (tied_to_vcc_i),
+                    .REFCLKOUTMONITOR                           (),
+                    //--------------------------- Common Block Ports ---------------------------
+                    .BGBYPASSB                                  (tied_to_vcc_i),
+                    .BGMONITORENB                               (tied_to_vcc_i),
+                    .BGPDB                                      (tied_to_vcc_i),
+                    .BGRCALOVRD                                 (5'b11111),
+                    .PMARSVD                                    (8'b00000000),
+                    .QPLLDMONITOR                               ()
+                );
+
+                assign qpllrefclklost_out = gt_qpllrefclklost;
+                assign qpllclk_out = gt_qpllclk_quad1;
+                assign qpllrefclk_out = gt_qpllrefclk_quad1;
+            end
+
+            if (WITH_GT_COMMON == "false") begin
+                assign gt_qpllrefclklost = qpllrefclklost_in;
+                assign gt_qpllclk_quad1 = qpllclk_in;
+                assign gt_qpllrefclk_quad1 = qpllrefclk_in;
+            end
+
+            aurora64b66b_fast aurora64b66bInst (
+                // TX AXI4-S Interface
+                .s_axi_tx_tdata(axiTXtdata),        // input  [0:63]
+                .s_axi_tx_tkeep(axiTXtkeep),        // input  [0:7]
+                .s_axi_tx_tlast(axiTXtlast),        // input
+                .s_axi_tx_tvalid(axiTXtvalid),      // input
+                .s_axi_tx_tready(axiTXtready),      // output
+                // RX AXI4-S Interface
+                .m_axi_rx_tdata(axiRXtdata),        // output [0:63]
+                .m_axi_rx_tkeep(axiRXtkeep),        // output [0:7]
+                .m_axi_rx_tlast(axiRXtlast),        // output
+                .m_axi_rx_tvalid(axiRXtvalid),      // output
+                // GTX Serial I/O
+                .rxp(rx_p),                         // input
+                .rxn(rx_n),                         // input
+                .txp(tx_p),                         // output
+                .txn(tx_n),                         // output
+                //GTX Reference Clock Interface
+                .refclk1_in(refClk),                // input
+                .hard_err(hardErr),                 // output
+                .soft_err(softErr),                 // output
+                // Status
+                .channel_up(channelUp),             // output
+                .lane_up(laneUp),                   // output
+                .crc_pass_fail_n(gtCrcPass),        // output
+                .crc_valid(gtCrcValid),             // output
+                // System Interface
+                .mmcm_not_locked(mmcmNotLocked),    // input
+                .user_clk(userClkOut),              // input
+                .sync_clk(syncClkOut),              // input
+                .reset_pb(reset),                   // input
+                .gt_rxcdrovrden_in(1'b0),           // input
+                .power_down(powerDown),             // input
+                .loopback(3'b0),                    // input [2:0]
+                .pma_init(gtReset),                 // input
+                .gt_pll_lock(gtPllLock),            // output
+                .drp_clk_in(initClk),               // input
+                // GT quad assignment
+                .gt_qpllclk_quad1_in(gt_qpllclk_quad1), // input
+                .gt_qpllrefclk_quad1_in(gt_qpllrefclk_quad1), // input
+                .gt_to_common_qpllreset_out(gt_to_common_qpllreset),
+                .gt_qplllock_in(initClk),
+                .gt_qpllrefclklost_in(gt_qpllrefclklost),
+                // GT DRP Ports
+                .drpaddr_in(9'b0),                  // input  [8:0]
+                .drpdi_in(16'b0),                   // input  [15:0]
+                .drpen_in(1'b0),                    // input
+                .drpwe_in(1'b0),                    // input
+                .drpdo_out(),                       // output [15:0]
+                .drprdy_out(),                      // output
+                .qpll_drpaddr_in(8'b0),
+                .qpll_drpdi_in(16'b0),
+                .qpll_drpdo_out(),
+                .qpll_drprdy_out(),
+                .qpll_drpen_in(1'b0),
+                .qpll_drpwe_in(1'b0),
+                .init_clk(initClk),                 // input
+                .link_reset_out(),                  // output
+                .gt_rxusrclk_out(),                 // output
+                //------------------------ RX Margin Analysis Ports ------------------------
+                .gt0_eyescandataerror_out(),        // output
+                .gt0_eyescanreset_in(1'b0),         // input
+                .gt0_eyescantrigger_in(1'b0),       // input
+                //------------------- Receive Ports - RX Equalizer Ports -------------------
+                .gt0_rxcdrhold_in(1'b0),            // input
+                .gt0_rxlpmhfovrden_in(1'b0),        // input
+                .gt0_rxdfeagchold_in(1'b0),         // input
+                .gt0_rxdfeagcovrden_in(1'b0),       // input
+                .gt0_rxdfelfhold_in(1'b0),          // input
+                .gt0_rxdfelpmreset_in(1'b0),        // input
+                .gt0_rxlpmlfklovrden_in(1'b0),      // input
+                .gt0_rxmonitorout_out(),            // output [6:0]
+                .gt0_rxmonitorsel_in(2'b0),         // input  [1:0]
+                .gt0_rxlpmen_in(1'b1),              // input
+                .gt0_rxpmareset_in(1'b0),           // input
+                .gt0_rxpcsreset_in(1'b0),           // input
+                .gt0_rxbufreset_in(1'b0),           // input
+                .gt0_rxprbssel_in(3'b0),            // input  [2:0]
+                .gt0_rxprbserr_out(),               // output
+                .gt0_rxprbscntreset_in(1'b0),       // input
+                .gt0_rxresetdone_out(rxResetDone),  // output
+                .gt0_rxbufstatus_out(rxBufStatus),  // output [2:0]
+                //---------------------- TX Configurable Driver Ports ----------------------
+                .gt0_txpostcursor_in(5'b0),         // input  [4:0]
+                .gt0_txdiffctrl_in(4'b1000),        // input  [3:0]
+                .gt0_txmaincursor_in(7'b0),         // input  [6:0]
+                .gt0_txprecursor_in(5'b0),          // input  [4:0]
+                //--------------- Transmit Ports - TX Polarity Control Ports ---------------
+                .gt0_txpolarity_in(txPolarity),     // input
+                .gt0_txinhibit_in(1'b0),            // input
+                .gt0_txpmareset_in(txPMAreset),     // input
+                .gt0_txpcsreset_in(txPCSreset),     // input
+                .gt0_txprbssel_in(3'b0),            // input  [2:0]
+                .gt0_txprbsforceerr_in(1'b0),       // input
+                .gt0_txbufstatus_out(txBufStatus),  // output [1:0]
+                .gt0_txresetdone_out(txResetDone),  // output
+                .gt0_dmonitorout_out(),             // output [7:0]
+                .gt0_cplllock_out(cpllLock),        // output
+                .gt_qplllock(),                     // output
+                .sys_reset_out(),                   // output
+                .tx_out_clk(txOutClkUnbuf)          // output
+            );
+        end
         `endif
     end
 
@@ -670,93 +902,186 @@ if (FPGA_FAMILY == "ultrascaleplus") begin
         assign axiRXtready32 = 0;
 
         `ifndef SIMULATE
-        aurora64b66b aurora64b66bInst (
-            // TX AXI4-S Interface
-            .s_axi_tx_tdata(axiTXtdata),        // input  [0:63]
-            .s_axi_tx_tkeep(axiTXtkeep),        // input  [0:7]
-            .s_axi_tx_tlast(axiTXtlast),        // input
-            .s_axi_tx_tvalid(axiTXtvalid),      // input
-            .s_axi_tx_tready(axiTXtready),      // output
-            // RX AXI4-S Interface
-            .m_axi_rx_tdata(axiRXtdata),        // output [0:63]
-            .m_axi_rx_tkeep(axiRXtkeep),        // output [0:7]
-            .m_axi_rx_tlast(axiRXtlast),        // output
-            .m_axi_rx_tvalid(axiRXtvalid),      // output
-            // GTX Serial I/O
-            .rxp(rx_p),                         // input
-            .rxn(rx_n),                         // input
-            .txp(tx_p),                         // output
-            .txn(tx_n),                         // output
-            //GTX Reference Clock Interface
-            .refclk1_in(refClk),                // input
-            .hard_err(hardErr),                 // output
-            .soft_err(softErr),                 // output
-            // Status
-            .channel_up(channelUp),             // output
-            .lane_up(laneUp),                   // output
-            .crc_pass_fail_n(gtCrcPass),        // output
-            .crc_valid(gtCrcValid),             // output
-            // System Interface
-            .mmcm_not_locked(mmcmNotLocked),    // input
-            .user_clk(userClkOut),              // input
-            .sync_clk(syncClkOut),              // input
-            .reset_pb(reset),                   // input
-            .gt_rxcdrovrden_in(1'b0),           // input
-            .power_down(powerDown),             // input
-            .loopback(3'b0),                    // input [2:0]
-            .pma_init(gtReset),                 // input
-            // GT DRP Ports
-            .gt0_drpaddr(10'b0),                // input  [9:0]
-            .gt0_drpdi(16'b0),                  // input  [15:0]
-            .gt0_drpen(1'b0),                   // input
-            .gt0_drpwe(1'b0),                   // input
-            .gt0_drpdo(),                       // output [15:0]
-            .gt0_drprdy(),                      // output
-            .init_clk(initClk),                 // input
-            .link_reset_out(),                  // output
-            .gt_rxusrclk_out(),                 // output
-            //------------------------ RX Margin Analysis Ports ------------------------
-            .gt_eyescandataerror(),             // output
-            .gt_eyescanreset(1'b0),             // input
-            .gt_eyescantrigger(1'b0),           // input
-            //------------------- Receive Ports - RX Equalizer Ports -------------------
-            .gt_rxcdrhold(1'b0),                // input  [0:0]
-            .gt_rxdfelpmreset(1'b0),            // input  [0:0]
-            .gt_rxlpmen(1'b1),                  // input  [0:0]
-            .gt_rxpmareset(1'b0),               // input  [0:0]
-            .gt_rxpcsreset(1'b0),               // input  [0:0]
-            .gt_rxrate(3'b0),                   // input  [2:0]
-            .gt_rxbufreset(1'b0),               // input  [0:0]
-            .gt_rxpmaresetdone(),               // output [0:0]
-            .gt_rxprbssel(4'b0),                // input  [3:0]
-            .gt_rxprbscntreset(1'b0),           // input  [0:0]
-            .gt_rxprbserr(),                    // output [0:0]
-            .gt_rxresetdone(rxResetDone),       // output [0:0]
-            .gt_rxbufstatus(rxBufStatus),       // output [2:0]
-            //---------------------- TX Configurable Driver Ports ----------------------
-            .gt_txpostcursor(5'b0),             // input  [4:0]
-            .gt_txdiffctrl(5'b11000),           // input  [4:0]
-            .gt_txprecursor(5'b0),              // input  [4:0]
-            //--------------- Transmit Ports - TX Polarity Control Ports ---------------
-            .gt_txpolarity(txPolarity),         // input
-            .gt_txinhibit(1'b0),                // input
-            .gt_txpmareset(txPMAreset),         // input
-            .gt_txpcsreset(txPCSreset),         // input
-            .gt_txprbssel(4'b0),                // input  [3:0]
-            .gt_txprbsforceerr(1'b0),           // input
-            .gt_txbufstatus(txBufStatus),       // output [1:0]
-            .gt_txresetdone(txResetDone),       // output
-            .gt_pcsrsvdin(16'b0),               // input  [15:0]
-            .gt_dmonitorout(),                  // output [15:0]
-            .gt_cplllock(cpllLock),             // output
-            .gt_qplllock(),                     // output
-            .gt_powergood(),                    // output [0:0]
-            .gt_pll_lock(gtPllLock),            // output
-            .bufg_gt_clr_out(txOutClkClrUnbuf), // output
-            .sys_reset_out(),                   // output
-            .tx_out_clk(txOutClkUnbuf)          // output
-        );
+
+        if (AURORA_LINK_SPEED == "3.125") begin
+            aurora64b66b aurora64b66bInst (
+                // TX AXI4-S Interface
+                .s_axi_tx_tdata(axiTXtdata),        // input  [0:63]
+                .s_axi_tx_tkeep(axiTXtkeep),        // input  [0:7]
+                .s_axi_tx_tlast(axiTXtlast),        // input
+                .s_axi_tx_tvalid(axiTXtvalid),      // input
+                .s_axi_tx_tready(axiTXtready),      // output
+                // RX AXI4-S Interface
+                .m_axi_rx_tdata(axiRXtdata),        // output [0:63]
+                .m_axi_rx_tkeep(axiRXtkeep),        // output [0:7]
+                .m_axi_rx_tlast(axiRXtlast),        // output
+                .m_axi_rx_tvalid(axiRXtvalid),      // output
+                // GTX Serial I/O
+                .rxp(rx_p),                         // input
+                .rxn(rx_n),                         // input
+                .txp(tx_p),                         // output
+                .txn(tx_n),                         // output
+                //GTX Reference Clock Interface
+                .refclk1_in(refClk),                // input
+                .hard_err(hardErr),                 // output
+                .soft_err(softErr),                 // output
+                // Status
+                .channel_up(channelUp),             // output
+                .lane_up(laneUp),                   // output
+                .crc_pass_fail_n(gtCrcPass),        // output
+                .crc_valid(gtCrcValid),             // output
+                // System Interface
+                .mmcm_not_locked(mmcmNotLocked),    // input
+                .user_clk(userClkOut),              // input
+                .sync_clk(syncClkOut),              // input
+                .reset_pb(reset),                   // input
+                .gt_rxcdrovrden_in(1'b0),           // input
+                .power_down(powerDown),             // input
+                .loopback(3'b0),                    // input [2:0]
+                .pma_init(gtReset),                 // input
+                // GT DRP Ports
+                .gt0_drpaddr(10'b0),                // input  [9:0]
+                .gt0_drpdi(16'b0),                  // input  [15:0]
+                .gt0_drpen(1'b0),                   // input
+                .gt0_drpwe(1'b0),                   // input
+                .gt0_drpdo(),                       // output [15:0]
+                .gt0_drprdy(),                      // output
+                .init_clk(initClk),                 // input
+                .link_reset_out(),                  // output
+                .gt_rxusrclk_out(),                 // output
+                //------------------------ RX Margin Analysis Ports ------------------------
+                .gt_eyescandataerror(),             // output
+                .gt_eyescanreset(1'b0),             // input
+                .gt_eyescantrigger(1'b0),           // input
+                //------------------- Receive Ports - RX Equalizer Ports -------------------
+                .gt_rxcdrhold(1'b0),                // input  [0:0]
+                .gt_rxdfelpmreset(1'b0),            // input  [0:0]
+                .gt_rxlpmen(1'b1),                  // input  [0:0]
+                .gt_rxpmareset(1'b0),               // input  [0:0]
+                .gt_rxpcsreset(1'b0),               // input  [0:0]
+                .gt_rxrate(3'b0),                   // input  [2:0]
+                .gt_rxbufreset(1'b0),               // input  [0:0]
+                .gt_rxpmaresetdone(),               // output [0:0]
+                .gt_rxprbssel(4'b0),                // input  [3:0]
+                .gt_rxprbscntreset(1'b0),           // input  [0:0]
+                .gt_rxprbserr(),                    // output [0:0]
+                .gt_rxresetdone(rxResetDone),       // output [0:0]
+                .gt_rxbufstatus(rxBufStatus),       // output [2:0]
+                //---------------------- TX Configurable Driver Ports ----------------------
+                .gt_txpostcursor(5'b0),             // input  [4:0]
+                .gt_txdiffctrl(5'b11000),           // input  [4:0]
+                .gt_txprecursor(5'b0),              // input  [4:0]
+                //--------------- Transmit Ports - TX Polarity Control Ports ---------------
+                .gt_txpolarity(txPolarity),         // input
+                .gt_txinhibit(1'b0),                // input
+                .gt_txpmareset(txPMAreset),         // input
+                .gt_txpcsreset(txPCSreset),         // input
+                .gt_txprbssel(4'b0),                // input  [3:0]
+                .gt_txprbsforceerr(1'b0),           // input
+                .gt_txbufstatus(txBufStatus),       // output [1:0]
+                .gt_txresetdone(txResetDone),       // output
+                .gt_pcsrsvdin(16'b0),               // input  [15:0]
+                .gt_dmonitorout(),                  // output [15:0]
+                .gt_cplllock(cpllLock),             // output
+                .gt_qplllock(),                     // output
+                .gt_powergood(),                    // output [0:0]
+                .gt_pll_lock(gtPllLock),            // output
+                .bufg_gt_clr_out(txOutClkClrUnbuf), // output
+                .sys_reset_out(),                   // output
+                .tx_out_clk(txOutClkUnbuf)          // output
+            );
+        end
+
+        if (AURORA_LINK_SPEED == "8.000") begin
+            aurora64b66b_fast aurora64b66bInst (
+                // TX AXI4-S Interface
+                .s_axi_tx_tdata(axiTXtdata),        // input  [0:63]
+                .s_axi_tx_tkeep(axiTXtkeep),        // input  [0:7]
+                .s_axi_tx_tlast(axiTXtlast),        // input
+                .s_axi_tx_tvalid(axiTXtvalid),      // input
+                .s_axi_tx_tready(axiTXtready),      // output
+                // RX AXI4-S Interface
+                .m_axi_rx_tdata(axiRXtdata),        // output [0:63]
+                .m_axi_rx_tkeep(axiRXtkeep),        // output [0:7]
+                .m_axi_rx_tlast(axiRXtlast),        // output
+                .m_axi_rx_tvalid(axiRXtvalid),      // output
+                // GTX Serial I/O
+                .rxp(rx_p),                         // input
+                .rxn(rx_n),                         // input
+                .txp(tx_p),                         // output
+                .txn(tx_n),                         // output
+                //GTX Reference Clock Interface
+                .refclk1_in(refClk),                // input
+                .hard_err(hardErr),                 // output
+                .soft_err(softErr),                 // output
+                // Status
+                .channel_up(channelUp),             // output
+                .lane_up(laneUp),                   // output
+                .crc_pass_fail_n(gtCrcPass),        // output
+                .crc_valid(gtCrcValid),             // output
+                // System Interface
+                .mmcm_not_locked(mmcmNotLocked),    // input
+                .user_clk(userClkOut),              // input
+                .sync_clk(syncClkOut),              // input
+                .reset_pb(reset),                   // input
+                .gt_rxcdrovrden_in(1'b0),           // input
+                .power_down(powerDown),             // input
+                .loopback(3'b0),                    // input [2:0]
+                .pma_init(gtReset),                 // input
+                // GT DRP Ports
+                .gt0_drpaddr(10'b0),                // input  [9:0]
+                .gt0_drpdi(16'b0),                  // input  [15:0]
+                .gt0_drpen(1'b0),                   // input
+                .gt0_drpwe(1'b0),                   // input
+                .gt0_drpdo(),                       // output [15:0]
+                .gt0_drprdy(),                      // output
+                .init_clk(initClk),                 // input
+                .link_reset_out(),                  // output
+                .gt_rxusrclk_out(),                 // output
+                //------------------------ RX Margin Analysis Ports ------------------------
+                .gt_eyescandataerror(),             // output
+                .gt_eyescanreset(1'b0),             // input
+                .gt_eyescantrigger(1'b0),           // input
+                //------------------- Receive Ports - RX Equalizer Ports -------------------
+                .gt_rxcdrhold(1'b0),                // input  [0:0]
+                .gt_rxdfelpmreset(1'b0),            // input  [0:0]
+                .gt_rxlpmen(1'b1),                  // input  [0:0]
+                .gt_rxpmareset(1'b0),               // input  [0:0]
+                .gt_rxpcsreset(1'b0),               // input  [0:0]
+                .gt_rxrate(3'b0),                   // input  [2:0]
+                .gt_rxbufreset(1'b0),               // input  [0:0]
+                .gt_rxpmaresetdone(),               // output [0:0]
+                .gt_rxprbssel(4'b0),                // input  [3:0]
+                .gt_rxprbscntreset(1'b0),           // input  [0:0]
+                .gt_rxprbserr(),                    // output [0:0]
+                .gt_rxresetdone(rxResetDone),       // output [0:0]
+                .gt_rxbufstatus(rxBufStatus),       // output [2:0]
+                //---------------------- TX Configurable Driver Ports ----------------------
+                .gt_txpostcursor(5'b0),             // input  [4:0]
+                .gt_txdiffctrl(5'b11000),           // input  [4:0]
+                .gt_txprecursor(5'b0),              // input  [4:0]
+                //--------------- Transmit Ports - TX Polarity Control Ports ---------------
+                .gt_txpolarity(txPolarity),         // input
+                .gt_txinhibit(1'b0),                // input
+                .gt_txpmareset(txPMAreset),         // input
+                .gt_txpcsreset(txPCSreset),         // input
+                .gt_txprbssel(4'b0),                // input  [3:0]
+                .gt_txprbsforceerr(1'b0),           // input
+                .gt_txbufstatus(txBufStatus),       // output [1:0]
+                .gt_txresetdone(txResetDone),       // output
+                .gt_pcsrsvdin(16'b0),               // input  [15:0]
+                .gt_dmonitorout(),                  // output [15:0]
+                .gt_cplllock(cpllLock),             // output
+                .gt_qplllock(),                     // output
+                .gt_powergood(),                    // output [0:0]
+                .gt_pll_lock(gtPllLock),            // output
+                .bufg_gt_clr_out(txOutClkClrUnbuf), // output
+                .sys_reset_out(),                   // output
+                .tx_out_clk(txOutClkUnbuf)          // output
+            );
+        end
         `endif
+
     end
 
     if (MGT_PROTOCOL == "AURORA_8B10B") begin

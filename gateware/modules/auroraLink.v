@@ -6,8 +6,10 @@ module auroraLink #(
     parameter MMCM_OUT1_DIVIDE  = 14,
     parameter MMCM_OUT2_DIVIDE  = 20,
     parameter MMCM_OUT3_DIVIDE  = 8,
+    parameter WITH_GT_COMMON    = "false",
     parameter FPGA_FAMILY       = "7series",
     parameter MGT_DEBUG         = "false",
+    parameter AURORA_LINK_SPEED = "3.125",
     parameter CONVERSION_DEBUG  = "false",
     parameter USE_INTERNAL_MMCM = "false",
     parameter MGT_PROTOCOL      = "AURORA_64B66B"
@@ -41,6 +43,15 @@ module auroraLink #(
     output wire        auUserClk2xOut,
     output wire        auUser2xResetOut,
     output wire        mmcmLockedOut,
+
+    // Use these if WITH_GT_COMMON == false and AURORA_LINK_SPEED > 6.6
+    input              qpllrefclklost_in,
+    input              qpllclk_in,
+    input              qpllrefclk_in,
+    // Use these if WITH_GT_COMMON == true and AURORA_LINK_SPEED > 6.6
+    output             qpllrefclklost_out,
+    output             qpllclk_out,
+    output             qpllrefclk_out,
 
     /* Axi stream 32 bit interface */
     output wire [31:0] axiRxTdata,
@@ -114,8 +125,10 @@ if(MGT_PROTOCOL == "AURORA_64B66B") begin
         .MMCM_OUT1_DIVIDE(MMCM_OUT1_DIVIDE),
         .MMCM_OUT2_DIVIDE(MMCM_OUT2_DIVIDE),
         .MMCM_OUT3_DIVIDE(MMCM_OUT3_DIVIDE),
+        .WITH_GT_COMMON(WITH_GT_COMMON),
         .FPGA_FAMILY(FPGA_FAMILY),
         .DEBUG(MGT_DEBUG),
+        .AURORA_LINK_SPEED(AURORA_LINK_SPEED),
         .INTERNAL_MMCM(USE_INTERNAL_MMCM)
     ) auroraMGTInst (
         /* CSR */
@@ -136,6 +149,13 @@ if(MGT_PROTOCOL == "AURORA_64B66B") begin
         .syncClkOut(auSyncClkOut),                              // output
         .mmcmNotLockedIn(mmcmLockedIn),                         // input
         .mmcmNotLockedOut(mmcmLockedOut),                       // output
+
+        .qpllrefclklost_in(qpllrefclklost_in),
+        .qpllclk_in(qpllclk_in),
+        .qpllrefclk_in(qpllrefclk_in),
+        .qpllrefclklost_out(qpllrefclklost_out),
+        .qpllclk_out(qpllclk_out),
+        .qpllrefclk_out(qpllrefclk_out),
 
         .tx_p(MGT_TX_P),                                        // output
         .tx_n(MGT_TX_N),                                        // output
